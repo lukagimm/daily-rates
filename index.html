@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f0f0f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="아침 시세">
+<title>아침 시세</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  calm, exact, glanceable at 7 a.m. on a phone
+   IDEA   a money-changer's rate board: one ruled row per rate, big figures right-aligned
+   PICTURE the board itself; each row carries a 30-day trace from the saved morning snapshots
+   COLOUR  black and white plus one mint field for the date block; gold rows get a thin gold rule
+   TYPE / LAYOUT  Space Grotesk figures + Noto Sans KR labels; single column, max 760px */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f0f0f);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);
+  --rule:light-dark(#e6e6e6,#262626);--mint:light-dark(#b8f5d0,#b8f5d0);--onmint:#0b2a18;
+  --up:light-dark(#d1372b,#ff6b5e);--down:light-dark(#1f5fd1,#6ea0ff);--gold:#c9a227}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.num{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(4vw,16px)}
+header{background:var(--mint);color:var(--onmint)}
+header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 20px;padding-top:clamp(24px,5vw,44px);padding-bottom:20px}
+h1{margin:0;font:700 clamp(32px,7vw,46px)/1.05 "Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.01em}
+.sub{margin:6px 0 0;font-size:15px}
+button{font:500 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--onmint);background:transparent;color:var(--onmint);cursor:pointer}
+button:hover{background:var(--onmint);color:var(--mint)}
+button:focus-visible{outline:3px solid var(--onmint);outline-offset:3px}
+button[disabled]{opacity:.5;cursor:wait}
+.board{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name val" "spark chg";gap:2px 16px;padding:18px 0;border-bottom:1px solid var(--rule);position:relative}
+.row.gold::before{content:"";position:absolute;left:-12px;top:18px;bottom:18px;width:3px;border-radius:2px;background:var(--gold)}
+.name{grid-area:name;font-weight:700;font-size:17px}
+.name small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.val{grid-area:val;text-align:right;font-size:clamp(26px,6.4vw,36px);font-weight:700;line-height:1.1;align-self:center}
+.val .u{font-size:.5em;font-weight:500;margin-left:3px;color:var(--mute)}
+.chg{grid-area:chg;text-align:right;font-size:14px;color:var(--mute)}
+.chg .num{font-weight:500}
+.up{color:var(--up)}.down{color:var(--down)}
+.extra{display:block;font-size:13px;color:var(--mute)}
+.spark{grid-area:spark;height:30px;align-self:end;max-width:220px}
+.spark svg{width:100%;height:100%;display:block;overflow:visible}
+.spark path{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.spark circle{fill:var(--ink)}
+.skel{color:var(--rule)}
+.err{color:var(--up);font-size:13px}
+footer{padding:22px 0 40px;color:var(--mute);font-size:13px}
+footer p{margin:0 0 8px}
+footer a{color:inherit}
+@media(max-width:420px){.row{grid-template-areas:"name val" "chg chg" "spark spark"}.chg{text-align:left}.spark{max-width:none}}
+@media(prefers-reduced-motion:no-preference){.val.flash{animation:f .9s ease-out}@keyframes f{from{background:color-mix(in srgb,var(--mint) 70%,transparent)}to{background:transparent}}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>아침 시세</h1><p class="sub" id="when">불러오는 중…</p></div>
+  <button id="refresh" type="button">새로고침</button>
+</div></header>
+
+<main class="wrap"><ul class="board" id="board"></ul></main>
+
+<footer class="wrap">
+  <p id="status"></p>
+  <p>변동률은 전날 아침에 저장한 값과 비교합니다. 그래프는 최근 30일 아침 기록이에요.</p>
+  <p>한돈 가격은 국제 금시세 × 달러환율 ÷ 31.1035g × 3.75g으로 계산한 값입니다. 금은방 매입가에는 부가세와 수수료가 더 붙어요.</p>
+  <p>출처: BTC·USDT <a href="https://upbit.com">업비트</a> (실시간) · 금 <a href="https://gold-api.com">gold-api.com</a> · 환율 <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> (하루 1회 갱신)</p>
+</footer>
+
+<script>
+{
+const OZ = 31.1034768, DON = 3.75;
+const ITEMS = [
+  {k:'gold_usd_oz', name:'금 국제시세', sub:'1온스(31.1g)', pre:'$', u:'', d:2, gold:true},
+  {k:'gold_krw_don', name:'금 한돈', sub:'3.75g · 국제시세 환산', u:'원', d:0, gold:true},
+  {k:'btc_krw', name:'비트코인 BTC', sub:'업비트', u:'원', d:0},
+  {k:'usdt_krw', name:'테더 USDT', sub:'업비트', u:'원', d:0},
+  {k:'usd_krw', name:'달러', sub:'1 USD', u:'원', d:2},
+  {k:'php_krw', name:'필리핀 페소', sub:'1 PHP', u:'원', d:2},
+  {k:'vnd_krw_100', name:'베트남 동', sub:'100 VND', u:'원', d:2},
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = (v, d) => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('ko-KR', {minimumFractionDigits:d, maximumFractionDigits:d});
+const kstDate = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul'}).format(new Date());
+
+let history = [], fxCache = null, fxAt = 0, last = {};
+
+async function getJSON(url) {
+  const r = await fetch(url, {cache:'no-store'});
+  if (!r.ok) throw new Error(url + ' ' + r.status);
+  return r.json();
+}
+
+async function loadHistory() {
+  try { const h = await getJSON('history.json'); if (Array.isArray(h)) history = h; } catch (e) { history = []; }
+}
+
+async function fetchAll() {
+  const fxFresh = fxCache && Date.now() - fxAt < 3600e3;
+  const [up, gold, fx] = await Promise.allSettled([
+    getJSON('https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-USDT'),
+    getJSON('https://api.gold-api.com/price/XAU'),
+    fxFresh ? Promise.resolve(fxCache) : getJSON('https://open.er-api.com/v6/latest/USD'),
+  ]);
+  const v = {}, errs = [];
+  if (fx.status === 'fulfilled' && fx.value.rates) {
+    if (!fxFresh) { fxCache = fx.value; fxAt = Date.now(); }
+    const r = fx.value.rates;
+    v.usd_krw = r.KRW; v.php_krw = r.KRW / r.PHP; v.vnd_krw_100 = r.KRW / r.VND * 100;
+  } else errs.push('환율');
+  if (up.status === 'fulfilled') {
+    for (const t of up.value) {
+      if (t.market === 'KRW-BTC') v.btc_krw = t.trade_price;
+      if (t.market === 'KRW-USDT') v.usdt_krw = t.trade_price;
+    }
+  } else errs.push('업비트');
+  if (gold.status === 'fulfilled' && gold.value.price) {
+    v.gold_usd_oz = gold.value.price;
+    if (v.usd_krw) v.gold_krw_don = gold.value.price / OZ * DON * v.usd_krw;
+  } else errs.push('금시세');
+  return {v, errs};
+}
+
+function prevRecord() {
+  const today = kstDate();
+  for (let i = history.length - 1; i >= 0; i--) if (history[i].date < today) return history[i];
+  return null;
+}
+
+function spark(k, cur) {
+  const pts = history.slice(-30).filter(h => h.date < kstDate()).map(h => h[k]).filter(x => isFinite(x));
+  if (isFinite(cur)) pts.push(cur);
+  if (pts.length < 2) return '';
+  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1, n = pts.length - 1;
+  const xy = pts.map((p, i) => [i / n * 100, 28 - (p - lo) / span * 26]);
+  const d = xy.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('');
+  return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
+}
+
+function render(v) {
+  const prev = prevRecord();
+  $('board').innerHTML = ITEMS.map(it => {
+    const cur = v[it.k];
+    let chg = '전일 기록 없음';
+    if (prev && isFinite(prev[it.k]) && isFinite(cur)) {
+      const p = (cur / prev[it.k] - 1) * 100;
+      const cls = p > 0.005 ? 'up' : p < -0.005 ? 'down' : '';
+      const arrow = cls === 'up' ? '▲' : cls === 'down' ? '▼' : '–';
+      chg = `<span class="num ${cls}">${arrow} ${fmt(Math.abs(p), 2)}%</span> 어제 아침 대비`;
+    }
+    let extra = '';
+    if (it.k === 'usdt_krw' && isFinite(cur) && isFinite(v.usd_krw)) {
+      const kp = (cur / v.usd_krw - 1) * 100;
+      extra = `<span class="extra">김치프리미엄 <span class="num">${kp >= 0 ? '+' : ''}${fmt(kp, 2)}%</span></span>`;
+    }
+    if (it.k === 'gold_krw_don' && isFinite(cur)) {
+      extra = `<span class="extra">부가세 10% 포함 <span class="num">${fmt(cur * 1.1, 0)}원</span></span>`;
+    }
+    const flash = last[it.k] != null && last[it.k] !== cur ? ' flash' : '';
+    return `<li class="row${it.gold ? ' gold' : ''}">
+      <div class="name">${esc(it.name)}<small>${esc(it.sub)}</small></div>
+      <div class="val num${flash}${isFinite(cur) ? '' : ' skel'}">${it.pre || ''}${fmt(cur, it.d)}${it.u ? `<span class="u">${it.u}</span>` : ''}</div>
+      <div class="spark">${spark(it.k, cur)}</div>
+      <div class="chg">${chg}${extra}</div>
+    </li>`;
+  }).join('');
+  last = {...v};
+}
+
+async function refresh() {
+  const btn = $('refresh');
+  btn.disabled = true;
+  try {
+    const {v, errs} = await fetchAll();
+    render(v);
+    const now = new Date();
+    $('when').textContent = now.toLocaleDateString('ko-KR', {month:'long', day:'numeric', weekday:'short'}) + ' · ' +
+      now.toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + ' 기준';
+    $('status').innerHTML = errs.length
+      ? `<span class="err">${esc(errs.join(', '))} 데이터를 불러오지 못했어요. 잠시 후 새로고침해 주세요.</span>`
+      : '1분마다 자동으로 갱신됩니다.';
+  } finally { btn.disabled = false; }
+}
+
+render({});
+$('refresh').addEventListener('click', refresh);
+loadHistory().then(refresh);
+setInterval(() => { if (!document.hidden) refresh(); }, 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+}
+</script>
+</body>
+</html>
