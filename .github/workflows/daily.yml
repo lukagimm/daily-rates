@@ -1,0 +1,30 @@
+name: 아침 시세 알림
+
+on:
+  schedule:
+    - cron: "0 22 * * *"   # 매일 07:00 KST (UTC 22:00). GitHub 사정으로 5~20분 늦게 올 수 있어요.
+  workflow_dispatch:        # Actions 탭에서 "Run workflow"로 바로 실행 가능
+
+permissions:
+  contents: write           # history.json 저장용
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 시세 조회 후 텔레그램 전송
+        run: python3 notify.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+
+      - name: 기록 저장 (history.json)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history.json
+          git diff --cached --quiet || git commit -m "시세 기록 $(TZ=Asia/Seoul date +%F)"
+          git push
