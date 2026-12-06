@@ -16,16 +16,14 @@
    PICTURE the board itself; each row carries a 30-day trace from the saved morning snapshots
    COLOUR  black and white plus one mint field for the date block; gold rows get a thin gold rule
    TYPE / LAYOUT  Space Grotesk figures + Noto Sans KR labels; single column, max 760px */
-:root{color-scheme:light dark;
-  --bg:light-dark(#ffffff,#0f0f0f);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);
-  --rule:light-dark(#e6e6e6,#262626);--mint:light-dark(#b8f5d0,#b8f5d0);--onmint:#0b2a18;
-  --up:light-dark(#d1372b,#ff6b5e);--down:light-dark(#1f5fd1,#6ea0ff);--gold:#c9a227}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;
+  --bg:#000;--ink:#b8f5d0;--mute:#7fae93;--rule:#1f2e26;--mint:#b8f5d0;
+  --up:#ff6b5e;--down:#6ea0ff;--gold:#c9a227}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
 .num{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wrap{max-width:760px;margin:0 auto;padding:0 max(4vw,16px)}
-header{background:#000;color:var(--mint)}
+header{background:#000;color:var(--mint);border-bottom:1px solid var(--rule)}
 header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 20px;padding-top:clamp(24px,5vw,44px);padding-bottom:20px}
 h1{margin:0;font:700 clamp(32px,7vw,46px)/1.05 "Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.01em;text-wrap:balance}
 .sub{margin:6px 0 0;font-size:15px}
@@ -54,7 +52,7 @@ footer{padding:22px 0 40px;color:var(--mute);font-size:13px}
 footer p{margin:0 0 8px}
 footer a{color:inherit}
 @media(max-width:420px){.row{grid-template-areas:"name val" "chg chg" "spark spark"}.chg{text-align:left}.spark{max-width:none}}
-@media(prefers-reduced-motion:no-preference){.val.flash{animation:f .9s ease-out}@keyframes f{from{background:color-mix(in srgb,var(--mint) 70%,transparent)}to{background:transparent}}}
+@media(prefers-reduced-motion:no-preference){.val.flash{animation:f .9s ease-out}@keyframes f{from{background:color-mix(in srgb,var(--mint) 25%,transparent)}to{background:transparent}}}
 </style>
 </head>
 <body>
@@ -69,7 +67,7 @@ footer a{color:inherit}
   <p id="status"></p>
   <p>변동률은 전날 아침에 저장한 값과 비교합니다. 그래프는 최근 30일 아침 기록이에요.</p>
   <p>한돈 가격은 국제 금시세 × 달러환율 ÷ 31.1035g × 3.75g으로 계산한 값입니다. 금은방 매입가에는 부가세와 수수료가 더 붙어요.</p>
-  <p>출처: BTC·USDT <a href="https://upbit.com">업비트</a> (실시간) · 금 <a href="https://gold-api.com">gold-api.com</a> · 환율 <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> (하루 1회 갱신)</p>
+  <p>출처: BTC·USDT <a href="https://upbit.com">업비트</a>, BTC 달러 <a href="https://www.bybit.com">바이비트</a> (실시간) · 금 <a href="https://gold-api.com">gold-api.com</a> · 환율 <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> (하루 1회 갱신)</p>
 </footer>
 
 <script>
@@ -79,6 +77,7 @@ const ITEMS = [
   {k:'gold_usd_oz', name:'금 국제시세', sub:'1온스(31.1g)', pre:'$', u:'', d:2, gold:true},
   {k:'gold_krw_don', name:'금 한돈', sub:'3.75g · 국제시세 환산', u:'원', d:0, gold:true},
   {k:'btc_krw', name:'비트코인 BTC', sub:'업비트', u:'원', d:0},
+  {k:'btc_usd_bybit', name:'비트코인 BTC', sub:'바이비트 · USDT 기준', pre:'$', u:'', d:2},
   {k:'usdt_krw', name:'테더 USDT', sub:'업비트', u:'원', d:0},
   {k:'usd_krw', name:'달러', sub:'1 USD', u:'원', d:2},
   {k:'php_krw', name:'필리핀 페소', sub:'1 PHP', u:'원', d:2},
@@ -103,10 +102,11 @@ async function loadHistory() {
 
 async function fetchAll() {
   const fxFresh = fxCache && Date.now() - fxAt < 3600e3;
-  const [up, gold, fx] = await Promise.allSettled([
+  const [up, gold, fx, by] = await Promise.allSettled([
     getJSON('https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-USDT'),
     getJSON('https://api.gold-api.com/price/XAU'),
     fxFresh ? Promise.resolve(fxCache) : getJSON('https://open.er-api.com/v6/latest/USD'),
+    getJSON('https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT'),
   ]);
   const v = {}, errs = [];
   if (fx.status === 'fulfilled' && fx.value.rates) {
@@ -120,6 +120,8 @@ async function fetchAll() {
       if (t.market === 'KRW-USDT') v.usdt_krw = t.trade_price;
     }
   } else errs.push('업비트');
+  const byPrice = by.status === 'fulfilled' ? parseFloat(by.value?.result?.list?.[0]?.lastPrice) : NaN;
+  if (isFinite(byPrice)) v.btc_usd_bybit = byPrice; else errs.push('바이비트');
   if (gold.status === 'fulfilled' && gold.value.price) {
     v.gold_usd_oz = gold.value.price;
     if (v.usd_krw) v.gold_krw_don = gold.value.price / OZ * DON * v.usd_krw;
