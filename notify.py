@@ -26,6 +26,7 @@ ITEMS = [  # (키, 라벨, 소수점, 앞기호, 뒷단위)
     ("gold_usd_oz", "🥇 금 국제시세", 2, "$", "/oz"),
     ("gold_krw_don", "🥇 금 한돈", 0, "", "원"),
     ("btc_krw", "₿ 비트코인", 0, "", "원"),
+    ("btc_usd_bybit", "₿ 비트코인(바이비트)", 2, "$", ""),
     ("usdt_krw", "💲 테더 USDT", 0, "", "원"),
     ("usd_krw", "🇺🇸 달러", 2, "", "원"),
     ("php_krw", "🇵🇭 필리핀 페소", 2, "", "원"),
@@ -55,6 +56,17 @@ def fetch():
                 v[key] = t["trade_price"]
     except Exception as e:
         errors.append(f"업비트: {e}")
+    by_err = None
+    for host in ("api.bybit.com", "api.bytick.com"):
+        try:
+            res = get_json(f"https://{host}/v5/market/tickers?category=spot&symbol=BTCUSDT")
+            v["btc_usd_bybit"] = float(res["result"]["list"][0]["lastPrice"])
+            by_err = None
+            break
+        except Exception as e:
+            by_err = e
+    if by_err:
+        errors.append(f"바이비트: {by_err}")
     try:
         v["gold_usd_oz"] = get_json("https://api.gold-api.com/price/XAU")["price"]
         if "usd_krw" in v:
