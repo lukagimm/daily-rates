@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0f0f0f">
+<meta name="theme-color" content="#000000">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="아침 시세">
-<title>아침 시세</title>
+<meta name="apple-mobile-web-app-title" content="Today's Index and Price">
+<title>Today's Index and Price</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
@@ -25,13 +25,13 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
 .num{font-family:"Space Grotesk","Noto Sans KR",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 .wrap{max-width:760px;margin:0 auto;padding:0 max(4vw,16px)}
-header{background:var(--mint);color:var(--onmint)}
+header{background:#000;color:var(--mint)}
 header .wrap{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:12px 20px;padding-top:clamp(24px,5vw,44px);padding-bottom:20px}
-h1{margin:0;font:700 clamp(32px,7vw,46px)/1.05 "Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.01em}
+h1{margin:0;font:700 clamp(32px,7vw,46px)/1.05 "Space Grotesk","Noto Sans KR",sans-serif;letter-spacing:-.01em;text-wrap:balance}
 .sub{margin:6px 0 0;font-size:15px}
-button{font:500 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--onmint);background:transparent;color:var(--onmint);cursor:pointer}
-button:hover{background:var(--onmint);color:var(--mint)}
-button:focus-visible{outline:3px solid var(--onmint);outline-offset:3px}
+button{font:500 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--mint);background:transparent;color:var(--mint);cursor:pointer}
+button:hover{background:var(--mint);color:#000}
+button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
 button[disabled]{opacity:.5;cursor:wait}
 .board{list-style:none;margin:0;padding:0}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name val" "spark chg";gap:2px 16px;padding:18px 0;border-bottom:1px solid var(--rule);position:relative}
@@ -59,7 +59,7 @@ footer a{color:inherit}
 </head>
 <body>
 <header><div class="wrap">
-  <div><h1>아침 시세</h1><p class="sub" id="when">불러오는 중…</p></div>
+  <div><h1>Today's Index and Price</h1><p class="sub" id="when">불러오는 중…</p></div>
   <button id="refresh" type="button">새로고침</button>
 </div></header>
 
