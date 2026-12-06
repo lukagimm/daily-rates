@@ -11,6 +11,7 @@ import datetime
 import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -122,8 +123,16 @@ def send_telegram(text):
         "chat_id": chat, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true",
     }).encode()
     req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage", data=data)
-    with urllib.request.urlopen(req, timeout=20) as r:
-        res = json.load(r)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            res = json.load(r)
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")
+        try:
+            me = "@" + get_json(f"https://api.telegram.org/bot{token}/getMe")["result"]["username"]
+        except Exception:
+            me = "(확인 불가)"
+        sys.exit(f"텔레그램 전송 실패: 봇 {me}, chat id 끝자리 {chat[-3:]}, 응답 {e.code} {detail}")
     if not res.get("ok"):
         raise RuntimeError(res)
 
