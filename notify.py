@@ -142,6 +142,13 @@ def main():
     now = datetime.datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
 
+    # 예약 실행(기본/백업)은 오늘 이미 보냈으면 건너뜁니다. 수동 실행은 항상 보냅니다.
+    if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and any(
+        h.get("date") == today for h in load_history()
+    ):
+        print(f"{today} 시세는 이미 보냈습니다. 건너뜁니다.")
+        return
+
     v, errors = fetch()
     for e in errors:
         print("경고:", e, file=sys.stderr)

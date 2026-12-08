@@ -2,11 +2,18 @@ name: 아침 시세 알림
 
 on:
   schedule:
-    - cron: "0 22 * * *"   # 매일 07:00 KST (UTC 22:00). GitHub 사정으로 5~20분 늦게 올 수 있어요.
-  workflow_dispatch:        # Actions 탭에서 "Run workflow"로 바로 실행 가능
+    # GitHub 예약 실행은 늦거나 빠질 수 있어서 붐비는 정각을 피하고 두 번 걸어 둡니다.
+    # 오늘 이미 보냈으면(history.json에 오늘 기록이 있으면) 두 번째 실행은 보내지 않고 끝납니다.
+    - cron: "7 22 * * *"    # 07:07 KST (UTC 22:07) 기본
+    - cron: "37 23 * * *"   # 08:37 KST (UTC 23:37) 백업
+  workflow_dispatch:        # Actions 탭에서 "Run workflow"로 바로 실행 (수동 실행은 항상 보냄)
 
 permissions:
   contents: write           # history.json 저장용
+
+concurrency:                # 두 실행이 겹치면 차례로 돌게 해서 중복 전송 방지
+  group: daily-rates
+  cancel-in-progress: false
 
 jobs:
   send:
