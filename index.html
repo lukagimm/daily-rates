@@ -80,6 +80,7 @@ const ITEMS = [
   {k:'btc_usd_bybit', name:'비트코인 BTC', sub:'바이비트 · USDT 기준', pre:'$', u:'', d:2},
   {k:'usdt_krw', name:'테더 USDT', sub:'업비트', u:'원', d:0},
   {k:'usd_krw', name:'달러', sub:'1 USD', u:'원', d:2},
+  {k:'jpy_krw_100', name:'일본 엔화', sub:'100 JPY', u:'원', d:2},
   {k:'php_krw', name:'필리핀 페소', sub:'1 PHP', u:'원', d:2},
   {k:'vnd_krw_100', name:'베트남 동', sub:'100 VND', u:'원', d:2},
 ];
@@ -112,7 +113,7 @@ async function fetchAll() {
   if (fx.status === 'fulfilled' && fx.value.rates) {
     if (!fxFresh) { fxCache = fx.value; fxAt = Date.now(); }
     const r = fx.value.rates;
-    v.usd_krw = r.KRW; v.php_krw = r.KRW / r.PHP; v.vnd_krw_100 = r.KRW / r.VND * 100;
+    v.usd_krw = r.KRW; v.jpy_krw_100 = r.KRW / r.JPY * 100; v.php_krw = r.KRW / r.PHP; v.vnd_krw_100 = r.KRW / r.VND * 100;
   } else errs.push('환율');
   if (up.status === 'fulfilled') {
     for (const t of up.value) {
