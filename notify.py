@@ -28,6 +28,7 @@ ITEMS = [  # (키, 라벨, 소수점, 앞기호, 뒷단위)
     ("btc_krw", "₿ 비트코인", 0, "", "원"),
     ("usdt_krw", "💲 테더 USDT", 0, "", "원"),
     ("usd_krw", "🇺🇸 달러", 2, "", "원"),
+    ("jpy_krw_100", "🇯🇵 일본 100엔", 2, "", "원"),
     ("php_krw", "🇵🇭 필리핀 페소", 2, "", "원"),
     ("vnd_krw_100", "🇻🇳 베트남 100동", 2, "", "원"),
 ]
@@ -44,6 +45,7 @@ def fetch():
     try:
         rates = get_json("https://open.er-api.com/v6/latest/USD")["rates"]
         v["usd_krw"] = rates["KRW"]
+        v["jpy_krw_100"] = rates["KRW"] / rates["JPY"] * 100
         v["php_krw"] = rates["KRW"] / rates["PHP"]
         v["vnd_krw_100"] = rates["KRW"] / rates["VND"] * 100
     except Exception as e:
