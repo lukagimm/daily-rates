@@ -30,7 +30,7 @@ h1{margin:0;font:700 clamp(32px,7vw,46px)/1.05 "Space Grotesk","Noto Sans KR",sa
 button{font:500 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--mint);background:transparent;color:var(--mint);cursor:pointer}
 button:hover{background:var(--mint);color:#000}
 button:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
-button[disabled]{opacity:.5;cursor:wait}
+button:active{opacity:.6}
 .board{list-style:none;margin:0;padding:0}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name val" "spark chg";gap:2px 16px;padding:18px 0;border-bottom:1px solid var(--rule);position:relative}
 .row.gold::before{content:"";position:absolute;left:-12px;top:18px;bottom:18px;width:3px;border-radius:2px;background:var(--gold)}
@@ -47,7 +47,8 @@ button[disabled]{opacity:.5;cursor:wait}
 .spark path{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .spark circle{fill:var(--ink)}
 .skel{color:var(--rule)}
-.err{color:var(--up);font-size:13px}
+#status{margin:2px 0 0;font-size:13px;color:var(--mute)}
+#status.err{color:var(--up)}
 footer{padding:22px 0 40px;color:var(--mute);font-size:13px}
 footer p{margin:0 0 8px}
 footer a{color:inherit}
@@ -57,14 +58,13 @@ footer a{color:inherit}
 </head>
 <body>
 <header><div class="wrap">
-  <div><h1>Today's Index and Price</h1><p class="sub" id="when">불러오는 중…</p></div>
+  <div><h1>Today's Index and Price</h1><p class="sub" id="when">불러오는 중…</p><p id="status"></p></div>
   <button id="refresh" type="button">새로고침</button>
 </div></header>
 
 <main class="wrap"><ul class="board" id="board"></ul></main>
 
 <footer class="wrap">
-  <p id="status"></p>
   <p>변동률은 전날 아침에 저장한 값과 비교합니다. 그래프는 최근 30일 아침 기록이에요.</p>
   <p>한돈 가격은 국제 금시세 × 달러환율 ÷ 31.1035g × 3.75g으로 계산한 값입니다. 금은방 매입가에는 부가세와 수수료가 더 붙어요.</p>
   <p>출처: BTC·USDT <a href="https://upbit.com">업비트</a>, BTC 달러 <a href="https://www.bybit.com">바이비트</a> (실시간) · 금 <a href="https://gold-api.com">gold-api.com</a> · 환율 <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> (하루 1회 갱신)</p>
@@ -89,45 +89,91 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const fmt = (v, d) => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('ko-KR', {minimumFractionDigits:d, maximumFractionDigits:d});
 const kstDate = () => new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Seoul'}).format(new Date());
 
-let history = [], fxCache = null, fxAt = 0, last = {};
+const SEC = 1e3, MIN = 60e3, HOUR = 3600e3;
+const FAST_TRIES = 10, SLOW = 30 * SEC, TIMEOUT = 8 * SEC, KEEP = 24 * HOUR;
+
+// 출처마다 따로 불러오고 도착하는 대로 표시합니다. 성공하면 every 뒤에, 실패하면 retry 뒤에 다시 부릅니다.
+// gap은 직접 새로고침해도 지키는 최소 간격입니다.
+// 업비트는 웹페이지 요청을 10초에 1번만 허용합니다. 더 자주 부르면 오히려 빈 값이 됩니다.
+// https://docs.upbit.com/kr/changelog/origin_rate_limit
+const SOURCES = {
+  upbit: {name:'업비트', url:'https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-USDT', every:MIN, retry:10.5 * SEC, gap:10.5 * SEC,
+    parse: a => { const p = m => a.find(t => t.market === m)?.trade_price; return {btc_krw:p('KRW-BTC'), usdt_krw:p('KRW-USDT')}; }},
+  gold: {name:'금시세', url:'https://api.gold-api.com/price/XAU', every:MIN, retry:3 * SEC, gap:SEC,
+    parse: j => ({gold_usd_oz:j.price})},
+  fx: {name:'환율', url:'https://open.er-api.com/v6/latest/USD', every:HOUR, retry:5 * SEC, gap:HOUR,
+    parse: ({rates:r}) => ({usd_krw:r.KRW, jpy_krw_100:r.KRW / r.JPY * 100, php_krw:r.KRW / r.PHP, vnd_krw_100:r.KRW / r.VND * 100})},
+  bybit: {name:'바이비트', url:'https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT', every:MIN, retry:3 * SEC, gap:SEC,
+    parse: j => ({btc_usd_bybit:parseFloat(j.result.list[0].lastPrice)})},
+  history: {name:'아침 기록', url:'history.json', every:HOUR, retry:3 * SEC, gap:HOUR,
+    parse: h => { if (!Array.isArray(h)) throw new Error('history'); history = h; return {}; }},
+};
+const ALL = Object.values(SOURCES);
+for (const s of ALL) Object.assign(s, {v:{}, okAt:0, triedAt:0, nextAt:0, fails:0, live:false, busy:false});
+
+let history = [], last = {};
+
+// 마지막으로 받은 값을 기기에 저장해 두고, 다시 열 때 새 값이 오기 전까지 받은 시각과 함께 보여 줍니다.
+const STORE = 'daily-rates-v1';
+function save() {
+  try {
+    localStorage.setItem(STORE, JSON.stringify(Object.fromEntries(
+      ['upbit', 'gold', 'fx', 'bybit'].map(k => [k, {v:SOURCES[k].v, okAt:SOURCES[k].okAt, triedAt:SOURCES[k].triedAt}]))));
+  } catch (e) {}
+}
+function restore() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return; }
+  const now = Date.now();
+  for (const k of ['upbit', 'gold', 'fx', 'bybit']) {
+    const s = SOURCES[k], c = saved[k];
+    if (!c) continue;
+    if (c.triedAt <= now) { s.triedAt = c.triedAt; if (k === 'upbit') s.nextAt = s.triedAt + s.gap; }
+    if (c.v && c.okAt <= now && now - c.okAt < KEEP) { s.v = c.v; s.okAt = c.okAt; }
+  }
+  const fx = SOURCES.fx;
+  if (now - fx.okAt < HOUR) { fx.live = true; fx.nextAt = fx.okAt + HOUR; }
+}
 
 async function getJSON(url) {
-  const r = await fetch(url, {cache:'no-store'});
-  if (!r.ok) throw new Error(url + ' ' + r.status);
-  return r.json();
+  const c = new AbortController(), t = setTimeout(() => c.abort(), TIMEOUT);
+  try {
+    const r = await fetch(url, {cache:'no-store', signal:c.signal});
+    if (!r.ok) throw new Error(url + ' ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
 }
 
-async function loadHistory() {
-  try { const h = await getJSON('history.json'); if (Array.isArray(h)) history = h; } catch (e) { history = []; }
+async function load(s) {
+  s.busy = true;
+  s.triedAt = Date.now();
+  save();
+  try {
+    const v = s.parse(await getJSON(s.url));
+    if (!Object.values(v).every(Number.isFinite)) throw new Error(s.name + ' 값 없음');
+    s.v = v; s.okAt = Date.now(); s.live = true; s.fails = 0;
+    s.nextAt = s.triedAt + s.every;
+    save();
+  } catch (e) {
+    s.live = false; s.fails++;
+    s.nextAt = Math.max(Date.now() + SEC, s.triedAt + (s.fails < FAST_TRIES ? s.retry : Math.max(SLOW, s.retry)));
+  } finally { s.busy = false; }
+  update();
 }
 
-async function fetchAll() {
-  const fxFresh = fxCache && Date.now() - fxAt < 3600e3;
-  const [up, gold, fx, by] = await Promise.allSettled([
-    getJSON('https://api.upbit.com/v1/ticker?markets=KRW-BTC,KRW-USDT'),
-    getJSON('https://api.gold-api.com/price/XAU'),
-    fxFresh ? Promise.resolve(fxCache) : getJSON('https://open.er-api.com/v6/latest/USD'),
-    getJSON('https://api.bybit.com/v5/market/tickers?category=spot&symbol=BTCUSDT'),
-  ]);
-  const v = {}, errs = [];
-  if (fx.status === 'fulfilled' && fx.value.rates) {
-    if (!fxFresh) { fxCache = fx.value; fxAt = Date.now(); }
-    const r = fx.value.rates;
-    v.usd_krw = r.KRW; v.jpy_krw_100 = r.KRW / r.JPY * 100; v.php_krw = r.KRW / r.PHP; v.vnd_krw_100 = r.KRW / r.VND * 100;
-  } else errs.push('환율');
-  if (up.status === 'fulfilled') {
-    for (const t of up.value) {
-      if (t.market === 'KRW-BTC') v.btc_krw = t.trade_price;
-      if (t.market === 'KRW-USDT') v.usdt_krw = t.trade_price;
-    }
-  } else errs.push('업비트');
-  const byPrice = by.status === 'fulfilled' ? parseFloat(by.value?.result?.list?.[0]?.lastPrice) : NaN;
-  if (isFinite(byPrice)) v.btc_usd_bybit = byPrice; else errs.push('바이비트');
-  if (gold.status === 'fulfilled' && gold.value.price) {
-    v.gold_usd_oz = gold.value.price;
-    if (v.usd_krw) v.gold_krw_don = gold.value.price / OZ * DON * v.usd_krw;
-  } else errs.push('금시세');
-  return {v, errs};
+function tick() {
+  if (document.hidden) return;
+  for (const s of ALL) if (!s.busy && Date.now() >= s.nextAt) load(s);
+  showStatus();
+}
+
+// 버튼을 누르거나 화면으로 돌아왔을 때: 허용되는 가장 빠른 시점에 모두 다시 부릅니다.
+function refreshNow() {
+  for (const s of ALL) {
+    s.fails = Math.min(s.fails, 1);
+    s.nextAt = Math.min(s.nextAt, s.live || s === SOURCES.upbit ? s.triedAt + s.gap : 0);
+  }
+  tick();
 }
 
 function prevRecord() {
@@ -146,11 +192,11 @@ function spark(k, cur) {
   return `<svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
 }
 
-function render(v) {
+function render(v, old = {}) {
   const prev = prevRecord();
   $('board').innerHTML = ITEMS.map(it => {
     const cur = v[it.k];
-    let chg = '전일 기록 없음';
+    let chg = !isFinite(cur) ? '불러오는 중…' : SOURCES.history.live ? '전일 기록 없음' : '';
     if (prev && isFinite(prev[it.k]) && isFinite(cur)) {
       const p = (cur / prev[it.k] - 1) * 100;
       const cls = p > 0.005 ? 'up' : p < -0.005 ? 'down' : '';
@@ -165,6 +211,7 @@ function render(v) {
     if (it.k === 'gold_krw_don' && isFinite(cur)) {
       extra = `<span class="extra">부가세 10% 포함 <span class="num">${fmt(cur * 1.1, 0)}원</span></span>`;
     }
+    if (isFinite(cur) && old[it.k]) extra += `<span class="extra">${esc(clock(old[it.k]))}에 받은 값</span>`;
     const flash = last[it.k] != null && last[it.k] !== cur ? ' flash' : '';
     return `<li class="row${it.gold ? ' gold' : ''}">
       <div class="name">${esc(it.name)}<small>${esc(it.sub)}</small></div>
@@ -176,26 +223,42 @@ function render(v) {
   last = {...v};
 }
 
-async function refresh() {
-  const btn = $('refresh');
-  btn.disabled = true;
-  try {
-    const {v, errs} = await fetchAll();
-    render(v);
-    const now = new Date();
-    $('when').textContent = now.toLocaleDateString('ko-KR', {month:'long', day:'numeric', weekday:'short'}) + ' · ' +
-      now.toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit', second:'2-digit'}) + ' 기준';
-    $('status').innerHTML = errs.length
-      ? `<span class="err">${esc(errs.join(', '))} 데이터를 불러오지 못했어요. 잠시 후 새로고침해 주세요.</span>`
-      : '1분마다 자동으로 갱신됩니다.';
-  } finally { btn.disabled = false; }
+const clock = (t, sec) => new Date(t).toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit', ...(sec && {second:'2-digit'})});
+
+function update() {
+  const {upbit, gold, fx, bybit} = SOURCES;
+  const v = {}, old = {};
+  for (const s of [upbit, gold, fx, bybit]) {
+    Object.assign(v, s.v);
+    if (!s.live) for (const k in s.v) old[k] = s.okAt;
+  }
+  if (isFinite(v.gold_usd_oz) && isFinite(v.usd_krw)) {
+    v.gold_krw_don = v.gold_usd_oz / OZ * DON * v.usd_krw;
+    const o = [gold, fx].filter(s => !s.live).map(s => s.okAt);
+    if (o.length) old.gold_krw_don = Math.min(...o);
+  }
+  render(v, old);
+  const at = Math.max(upbit.okAt, gold.okAt, bybit.okAt);
+  if (at) $('when').textContent = new Date(at).toLocaleDateString('ko-KR', {month:'long', day:'numeric', weekday:'short'}) + ' · ' + clock(at, true) + ' 기준';
+  showStatus();
 }
 
-render({});
-$('refresh').addEventListener('click', refresh);
-loadHistory().then(refresh);
-setInterval(() => { if (!document.hidden) refresh(); }, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+function showStatus() {
+  const wait = ALL.filter(s => !s.live);
+  const text = wait.length
+    ? wait.map(s => s.name + (s.busy ? ' 불러오는 중' : ` ${Math.max(1, Math.ceil((s.nextAt - Date.now()) / SEC))}초 후 다시 시도`)).join(' · ')
+    : '1분마다 자동으로 갱신됩니다.';
+  const el = $('status');
+  if (el.textContent !== text) el.textContent = text;
+  el.className = wait.some(s => s.fails) ? 'err' : '';
+}
+
+restore();
+update();
+$('refresh').addEventListener('click', refreshNow);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshNow(); });
+setInterval(tick, SEC);
+tick();
 }
 </script>
 </body>
