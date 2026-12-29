@@ -46,6 +46,11 @@ button:active{opacity:.6}
 .spark svg{width:100%;height:100%;display:block;overflow:visible}
 .spark path{fill:none;stroke:var(--mute);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .spark circle{fill:var(--ink)}
+.live{padding:18px 0 14px;border-bottom:1px solid var(--rule)}
+.live .tradingview-widget-container{min-height:96px;margin-top:6px}
+.live iframe{color-scheme:light}  /* 위젯 문서와 맞춰야 흰 배경이 생기지 않고 투명하게 보입니다 */
+.live .tradingview-widget-copyright{font-size:13px;color:var(--mute)}
+.live .tradingview-widget-copyright a{color:inherit}
 .skel{color:var(--rule)}
 #status{margin:2px 0 0;font-size:13px;color:var(--mute)}
 #status.err{color:var(--up)}
@@ -63,12 +68,26 @@ footer a{color:inherit}
   <button id="refresh" type="button">새로고침</button>
 </div></header>
 
-<main class="wrap"><ul class="board" id="board"></ul></main>
+<main class="wrap">
+  <ul class="board" id="board"></ul>
+  <!-- 나스닥 100: 트레이딩뷰 공식 위젯. 1분마다 다시 그리는 목록 밖에 두어야 연결이 끊기지 않습니다. -->
+  <section class="live" aria-label="나스닥 100">
+    <div class="name">나스닥 100<small>NAS100USD · OANDA CFD 시세</small></div>
+    <div class="tradingview-widget-container">
+      <div class="tradingview-widget-container__widget"></div>
+      <div class="tradingview-widget-copyright"><a href="https://www.tradingview.com/symbols/NAS100USD/?exchange=OANDA" rel="noopener nofollow" target="_blank">트레이딩뷰에서 나스닥 100 보기</a></div>
+      <script type="text/javascript" src="https://s3.tradingview.com/external-embedding/embed-widget-single-quote.js" async>
+      {"symbol": "OANDA:NAS100USD", "width": "100%", "isTransparent": true, "colorTheme": "dark", "locale": "kr"}
+      </script>
+    </div>
+  </section>
+  <ul class="board" id="board2"></ul>
+</main>
 
 <footer class="wrap">
   <p>변동률은 전날 아침에 저장한 값과 비교합니다. 그래프는 최근 30일 아침 기록이에요.</p>
   <p>한돈 가격은 국제 금시세 × 달러환율 ÷ 31.1035g × 3.75g으로 계산한 값입니다. 금은방 매입가에는 부가세와 수수료가 더 붙어요.</p>
-  <p>출처: BTC·USDT <a href="https://upbit.com">업비트</a>, BTC 달러 <a href="https://www.bybit.com">바이비트</a> (실시간) · 금 <a href="https://gold-api.com">gold-api.com</a> · 환율 <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> (하루 1회 갱신)</p>
+  <p>출처: BTC·USDT <a href="https://upbit.com">업비트</a>, BTC 달러 <a href="https://www.bybit.com">바이비트</a> (실시간) · 금 <a href="https://gold-api.com">gold-api.com</a> · 환율 <a href="https://www.exchangerate-api.com">ExchangeRate-API</a> (하루 1회 갱신) · 나스닥 100 <a href="https://www.tradingview.com">트레이딩뷰</a> 위젯</p>
   <div class="copy">
     <p>© 2026 플레로랩스. All rights reserved.</p>
     <p>이 웹사이트는 플레로랩스에서 제작했습니다. 사이트의 디자인과 콘텐츠에 대한 저작권은 플레로랩스 또는 해당 저작권자에게 있으며, 무단 복제와 배포를 금합니다. 시세 데이터의 권리는 각 제공처에 있습니다.</p>
@@ -89,6 +108,7 @@ const ITEMS = [
   {k:'php_krw', name:'필리핀 페소', sub:'1 PHP', u:'원', d:2},
   {k:'vnd_krw_100', name:'베트남 동', sub:'100 VND', u:'원', d:2},
 ];
+const SPLIT = ITEMS.findIndex(it => it.k === 'usdt_krw');  // 이 항목 앞에 나스닥 100 위젯이 들어갑니다.
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (v, d) => (v == null || !isFinite(v)) ? '—' : v.toLocaleString('ko-KR', {minimumFractionDigits:d, maximumFractionDigits:d});
@@ -199,7 +219,7 @@ function spark(k, cur) {
 
 function render(v, old = {}) {
   const prev = prevRecord();
-  $('board').innerHTML = ITEMS.map(it => {
+  const rows = ITEMS.map(it => {
     const cur = v[it.k];
     let chg = !isFinite(cur) ? '불러오는 중…' : SOURCES.history.live ? '전일 기록 없음' : '';
     if (prev && isFinite(prev[it.k]) && isFinite(cur)) {
@@ -224,7 +244,9 @@ function render(v, old = {}) {
       <div class="spark">${spark(it.k, cur)}</div>
       <div class="chg">${chg}${extra}</div>
     </li>`;
-  }).join('');
+  });
+  $('board').innerHTML = rows.slice(0, SPLIT).join('');
+  $('board2').innerHTML = rows.slice(SPLIT).join('');
   last = {...v};
 }
 

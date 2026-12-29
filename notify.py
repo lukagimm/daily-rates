@@ -26,6 +26,7 @@ ITEMS = [  # (키, 라벨, 소수점, 앞기호, 뒷단위)
     ("gold_usd_oz", "🥇 금 국제시세", 2, "$", "/oz"),
     ("gold_krw_don", "🥇 금 한돈", 0, "", "원"),
     ("btc_krw", "₿ 비트코인", 0, "", "원"),
+    ("ndx", "📈 나스닥 100", 2, "", ""),
     ("usdt_krw", "💲 테더 USDT", 0, "", "원"),
     ("usd_krw", "🇺🇸 달러", 2, "", "원"),
     ("jpy_krw_100", "🇯🇵 일본 100엔", 2, "", "원"),
@@ -34,8 +35,8 @@ ITEMS = [  # (키, 라벨, 소수점, 앞기호, 뒷단위)
 ]
 
 
-def get_json(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "daily-rates/1.0", "Accept": "application/json"})
+def get_json(url, agent="daily-rates/1.0"):
+    req = urllib.request.Request(url, headers={"User-Agent": agent, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
 
@@ -57,6 +58,11 @@ def fetch():
                 v[key] = t["trade_price"]
     except Exception as e:
         errors.append(f"업비트: {e}")
+    try:  # 미국장 마감 뒤인 한국 아침에는 직전 종가입니다.
+        res = get_json("https://query1.finance.yahoo.com/v8/finance/chart/%5ENDX?interval=1d&range=1d", "Mozilla/5.0")
+        v["ndx"] = float(res["chart"]["result"][0]["meta"]["regularMarketPrice"])
+    except Exception as e:
+        errors.append(f"나스닥 100: {e}")
     try:
         v["gold_usd_oz"] = get_json("https://api.gold-api.com/price/XAU")["price"]
         if "usd_krw" in v:
